@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PlateVision — RT-DETR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --accent : #ff9f1c;
+  --bg     : #0c0a08;
+  --surf   : #16120e;
+  --surf2  : #1e1810;
+  --border : #2e2416;
+  --text   : #e8d5b0;
+  --muted  : #6b5840;
+  --danger : #ff4d6d;
+  --mono   : 'Share Tech Mono', monospace;
+  --sans   : 'Exo 2', sans-serif;
+  --glow   : 0 0 20px rgba(255,159,28,.35);
+}
+body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; overflow-x:hidden; }
+body::before {
+  content:''; position:fixed; inset:0;
+  background-image:
+    linear-gradient(rgba(255,159,28,.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,159,28,.03) 1px,transparent 1px);
+  background-size:48px 48px; pointer-events:none; z-index:0;
+}
+header {
+  position:relative; z-index:10; padding:22px 48px;
+  border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+  background:rgba(12,10,8,.92); backdrop-filter:blur(12px);
+}
+.logo { display:flex; align-items:center; gap:14px; }
+.logo-icon {
+  width:42px; height:42px; border:2px solid var(--accent);
+  border-radius:6px; display:grid; place-items:center;
+  box-shadow:var(--glow); background:rgba(255,159,28,.06);
+}
+.logo-text strong { display:block; font-family:var(--mono); font-size:1.25rem; color:#fff; letter-spacing:.05em; }
+.logo-text span { font-family:var(--mono); font-size:.68rem; color:var(--accent); letter-spacing:.15em; text-transform:uppercase; }
+.badge { font-family:var(--mono); font-size:.72rem; color:var(--accent); border:1px solid var(--accent); padding:5px 14px; border-radius:3px; background:rgba(255,159,28,.06); box-shadow:var(--glow); letter-spacing:.1em; }
+main { position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:44px 28px; display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+.panel { background:var(--surf); border:1px solid var(--border); border-radius:10px; overflow:hidden; position:relative; }
+.panel::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,var(--accent),transparent); }
+.panel-head { padding:16px 22px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; background:var(--surf2); }
+.panel-head .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent); animation:blink 2s ease-in-out infinite; }
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.panel-head h2 { font-family:var(--mono); font-size:.78rem; letter-spacing:.12em; text-transform:uppercase; color:var(--text); font-weight:normal; }
+.panel-head .lbl { margin-left:auto; font-family:var(--mono); font-size:.66rem; color:var(--muted); letter-spacing:.08em; }
+.panel-body { padding:24px; }
+#drop-zone { border:2px dashed var(--border); border-radius:8px; padding:44px 20px; text-align:center; cursor:pointer; transition:all .25s; }
+#drop-zone:hover,#drop-zone.over { border-color:var(--accent); background:rgba(255,159,28,.04); box-shadow:inset 0 0 30px rgba(255,159,28,.05),var(--glow); }
+.up-icon { width:60px; height:60px; margin:0 auto 18px; border:2px solid var(--border); border-radius:10px; display:grid; place-items:center; transition:border-color .25s,box-shadow .25s; }
+#drop-zone:hover .up-icon { border-color:var(--accent); box-shadow:var(--glow); }
+#drop-zone p { font-size:.88rem; color:var(--muted); line-height:1.6; }
+#drop-zone strong { color:var(--accent); }
+#drop-zone small { display:block; margin-top:8px; font-family:var(--mono); font-size:.68rem; color:var(--muted); letter-spacing:.08em; }
+#file-input { display:none; }
+#preview-wrap { display:none; margin-top:18px; }
+#preview-img { width:100%; border-radius:6px; border:1px solid var(--border); display:block; }
+#detect-btn { width:100%; margin-top:18px; padding:15px; background:var(--accent); color:#000; border:none; border-radius:6px; font-family:var(--mono); font-size:.88rem; font-weight:bold; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; transition:all .2s; position:relative; overflow:hidden; }
+#detect-btn:hover { background:#fff; box-shadow:0 0 40px rgba(255,159,28,.3); transform:translateY(-1px); }
+#detect-btn:disabled { background:var(--border); color:var(--muted); cursor:not-allowed; transform:none; box-shadow:none; }
+.shimmer { position:absolute; top:0; left:-100%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent); animation:sh 1.8s infinite; }
+@keyframes sh{to{left:160%}}
+#reset-btn { width:100%; margin-top:10px; padding:9px; background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:6px; font-family:var(--mono); font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; cursor:pointer; transition:all .2s; display:none; }
+#reset-btn:hover { border-color:var(--danger); color:var(--danger); }
+#placeholder { padding:72px 24px; text-align:center; }
+#placeholder .ico { width:68px; height:68px; margin:0 auto 20px; border:2px solid var(--border); border-radius:50%; display:grid; place-items:center; opacity:.45; }
+#placeholder p { font-family:var(--mono); font-size:.78rem; color:var(--muted); letter-spacing:.08em; line-height:1.9; }
+#loader { display:none; flex-direction:column; align-items:center; padding:72px 24px; gap:22px; }
+.ring { width:76px; height:76px; position:relative; }
+.ring::before { content:''; position:absolute; inset:0; border-radius:50%; border:2px solid var(--border); }
+.ring::after { content:''; position:absolute; inset:4px; border-radius:50%; border:2px solid transparent; border-top-color:var(--accent); animation:spin 1s linear infinite; box-shadow:0 0 12px var(--accent); }
+@keyframes spin{to{transform:rotate(360deg)}}
+.ring-inner { position:absolute; inset:16px; border:1px solid var(--accent); border-radius:50%; opacity:.4; animation:spin 2s linear infinite reverse; }
+#loader p { font-family:var(--mono); font-size:.78rem; color:var(--muted); letter-spacing:.1em; text-align:center; line-height:1.9; }
+#load-step { color:var(--accent); }
+#res-img-wrap { display:none; }
+#res-img { width:100%; display:block; max-height:360px; object-fit:contain; background:#000; }
+#cards { padding:18px 22px; display:flex; flex-direction:column; gap:12px; }
+.card { background:var(--surf2); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:6px; padding:14px 18px; animation:slidein .3s ease; }
+@keyframes slidein{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.card .plate { font-family:var(--mono); font-size:1.45rem; color:var(--accent); letter-spacing:.2em; margin-bottom:8px; text-shadow:var(--glow); }
+.card .meta { display:flex; gap:18px; flex-wrap:wrap; }
+.meta-item { display:flex; flex-direction:column; gap:2px; }
+.meta-lbl { font-family:var(--mono); font-size:.62rem; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; }
+.meta-val { font-family:var(--mono); font-size:.8rem; color:var(--text); }
+.bar { height:3px; background:var(--border); border-radius:2px; margin-top:10px; overflow:hidden; }
+.bar-fill { height:100%; background:linear-gradient(90deg,#e07800,var(--accent)); border-radius:2px; box-shadow:0 0 6px var(--accent); }
+#no-detect { display:none; padding:20px; }
+.nd-banner { background:rgba(255,77,109,.07); border:1px solid rgba(255,77,109,.3); border-radius:6px; padding:18px; display:flex; align-items:flex-start; gap:14px; }
+.nd-banner p { font-size:.86rem; color:#ff8fa3; line-height:1.5; }
+.nd-banner strong { display:block; font-family:var(--mono); font-size:.72rem; letter-spacing:.1em; text-transform:uppercase; color:var(--danger); margin-bottom:4px; }
+#nd-img { width:100%; margin-top:14px; border-radius:6px; border:1px solid var(--border); display:none; }
+footer { position:relative; z-index:1; text-align:center; padding:22px; border-top:1px solid var(--border); font-family:var(--mono); font-size:.68rem; color:var(--muted); letter-spacing:.08em; }
+@media(max-width:860px){main{grid-template-columns:1fr;}header{padding:18px 20px;}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" fill="none" stroke="#ff9f1c" stroke-width="1.8" viewBox="0 0 24 24">
+        <rect x="2" y="6" width="20" height="12" rx="2"/>
+        <path d="M6 10h2M10 10h8M6 14h12"/>
+      </svg>
+    </div>
+    <div class="logo-text">
+      <strong>PlateVision</strong>
+      <span>RT-DETR Engine</span>
+    </div>
+  </div>
+  <div class="badge">● RT-DETR — ACTIF</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="panel-head"><div class="dot"></div><h2>Image source</h2><span class="lbl">JPEG · PNG · BMP · WEBP</span></div>
+    <div class="panel-body">
+      <div id="drop-zone">
+        <div class="up-icon">
+          <svg width="26" height="26" fill="none" stroke="#6b5840" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <p><strong>Glissez une image ici</strong><br>ou cliquez pour sélectionner</p>
+        <small>Formats : JPEG · PNG · BMP · WEBP — Max 20 MB</small>
+        <input type="file" id="file-input" accept="image/jpeg,image/png,image/bmp,image/webp">
+      </div>
+      <div id="preview-wrap"><img id="preview-img" src="" alt="Aperçu"></div>
+      <button id="detect-btn" disabled><div class="shimmer"></div>⬡ &nbsp; Lancer la détection</button>
+      <button id="reset-btn">↺ &nbsp; Réinitialiser</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><div class="dot"></div><h2>Résultat d'analyse</h2><span class="lbl" id="res-lbl">EN ATTENTE</span></div>
+    <div class="panel-body" style="padding:0">
+      <div id="placeholder">
+        <div class="ico">
+          <svg width="28" height="28" fill="none" stroke="#6b5840" stroke-width="1.5" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+          </svg>
+        </div>
+        <p>Chargez une image et<br>lancez la détection pour<br>voir les résultats ici.</p>
+      </div>
+      <div id="loader">
+        <div class="ring"><div class="ring-inner"></div></div>
+        <p>Analyse en cours…<br><span id="load-step">Initialisation…</span></p>
+      </div>
+      <div id="res-img-wrap">
+        <img id="res-img" src="" alt="Résultat">
+        <div id="cards"></div>
+      </div>
+      <div id="no-detect">
+        <div class="nd-banner">
+          <svg width="30" height="30" fill="none" stroke="#ff4d6d" stroke-width="1.8" viewBox="0 0 24 24" style="flex-shrink:0">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <p><strong id="nd-title">Aucune détection</strong><span id="nd-msg">Aucune plaque détectée.</span></p>
+        </div>
+        <img id="nd-img" src="" alt="Image analysée">
+      </div>
+    </div>
+  </div>
+</main>
+<footer>PLATEVISION · RT-DETR · EASYOCR · 2025</footer>
+<script>
+const API='/detect';
+const $=id=>document.getElementById(id);
+const dz=$('drop-zone'),fi=$('file-input'),pw=$('preview-wrap'),pi=$('preview-img');
+const dBtn=$('detect-btn'),rBtn=$('reset-btn'),ph=$('placeholder'),ld=$('loader'),ls=$('load-step');
+const riw=$('res-img-wrap'),ri=$('res-img'),cards=$('cards'),nd=$('no-detect');
+const ndImg=$('nd-img'),ndTtl=$('nd-title'),ndMsg=$('nd-msg'),resLbl=$('res-lbl');
+let file=null;
+dz.addEventListener('click',()=>fi.click());
+fi.addEventListener('change',e=>load(e.target.files[0]));
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');load(e.dataTransfer.files[0]);});
+function load(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  file=f;
+  const r=new FileReader();
+  r.onload=e=>{pi.src=e.target.result;pw.style.display='block';};
+  r.readAsDataURL(f);
+  dBtn.disabled=false;rBtn.style.display='block';showPH();
+}
+rBtn.addEventListener('click',()=>{
+  file=null;fi.value='';pw.style.display='none';pi.src='';
+  dBtn.disabled=true;rBtn.style.display='none';showPH();
+});
+dBtn.addEventListener('click',async()=>{
+  if(!file)return;
+  dBtn.disabled=true;showLoader();
+  const steps=['Prétraitement image…','Inférence RT-DETR…','Analyse des détections…','OCR sur la plaque…'];
+  let si=0;
+  const iv=setInterval(()=>{if(si<steps.length)ls.textContent=steps[si++];},600);
+  try{
+    const fd=new FormData();fd.append('image',file);
+    const res=await fetch(API,{method:'POST',body:fd});
+    clearInterval(iv);
+    if(!res.ok){const e=await res.json();showError(e.error||'Erreur serveur.');return;}
+    const data=await res.json();
+    data.detected?showResult(data):showNoDetect(data);
+  }catch(e){clearInterval(iv);showError('Serveur injoignable. Vérifiez que app.py est lancé.');}
+  finally{dBtn.disabled=false;}
+});
+function showPH(){ph.style.display='block';ld.style.display='none';riw.style.display='none';nd.style.display='none';resLbl.textContent='EN ATTENTE';}
+function showLoader(){ph.style.display='none';ld.style.display='flex';riw.style.display='none';nd.style.display='none';resLbl.textContent='ANALYSE…';ls.textContent='Initialisation…';}
+function showResult(d){
+  ld.style.display='none';riw.style.display='block';nd.style.display='none';
+  ri.src=d.image;resLbl.textContent=`${d.count} PLAQUE(S) DÉTECTÉE(S)`;
+  cards.innerHTML='';
+  d.detections.forEach((det,i)=>{
+    const c=document.createElement('div');c.className='card';c.style.animationDelay=`${i*.1}s`;
+    c.innerHTML=`<div class="plate">${det.plate_text}</div>
+    <div class="meta">
+      <div class="meta-item"><span class="meta-lbl">Confiance</span><span class="meta-val">${det.confidence}%</span></div>
+      <div class="meta-item"><span class="meta-lbl">Boîte</span><span class="meta-val">[${det.box.join(', ')}]</span></div>
+      <div class="meta-item"><span class="meta-lbl">Modèle</span><span class="meta-val">RT-DETR</span></div>
+    </div>
+    <div class="bar"><div class="bar-fill" style="width:${det.confidence}%"></div></div>`;
+    cards.appendChild(c);
+  });
+}
+function showNoDetect(d){
+  ld.style.display='none';riw.style.display='none';nd.style.display='block';
+  ndTtl.textContent='Aucune détection';
+  ndMsg.textContent="Aucune plaque d'immatriculation détectée dans cette image.";
+  ndImg.src=d.image;ndImg.style.display='block';resLbl.textContent='AUCUNE DÉTECTION';
+}
+function showError(msg){
+  ld.style.display='none';riw.style.display='none';nd.style.display='block';
+  ndTtl.textContent='Erreur';ndMsg.textContent=msg;ndImg.style.display='none';resLbl.textContent='ERREUR';
+}
+</script>
+</body>
+</html>
